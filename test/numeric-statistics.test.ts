@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mergeNumericStatistics, summarizeNumericSamples, type NumericMetricDefinition, type NumericSample } from '../src/statistics/numericStatistics.js';
-
-export const metric: NumericMetricDefinition = {
-  sourceRef: { id: 'synthetic-gauge-source', version: '1' }, metricRef: { id: 'synthetic-sample-value', version: '1' },
-  unit: 'example-unit', grain: 'retained-observation', weighting: 'equal-per-sample', clock: 'collection',
-  dimensions: { entity: 'synthetic-a' }, populationRef: { id: 'selected-population', version: '1' },
-  retentionPolicyRef: { id: 'selection-policy', version: '1' }, gtThresholds: [0, 3, 8],
-};
-export function samples(values: readonly number[], prefix = 'sample', start = 0): NumericSample[] {
-  return values.map((value, index) => ({ inputRef: { kind: 'observation', id: `${prefix}-${index}` },
-    at: new Date(Date.UTC(2026, 9, 18, 0, start + index)).toISOString(), status: 'valid', value }));
-}
+import { metric, samples } from './numeric-fixtures.js';
 
 describe('optional mergeable numeric statistics', () => {
   it('matches an independent known sample oracle including strict threshold equality and evidence anchors', () => {
@@ -125,5 +115,16 @@ describe('optional mergeable numeric statistics', () => {
     const common = samples(Array.from({ length: 288 }, (_, index) => index % 2 ? 137451 : 137450));
     const state = mergeNumericStatistics(common.map(item => summarizeNumericSamples(metric, [item])));
     expect(state.mean).toBeCloseTo(137450.5, 8); expect(state.M2).toBeCloseTo(72, 8);
+  });
+});
+
+describe('ordinary decimal data', () => {
+  it('accepts a rounding residue far below the data spread (it was refused as precision loss)', () => {
+    // Exact oracle: (1.7 + 10.3 + 20.1 + 10.7) / 4 = 42.8 / 4 = 10.7. After three values the running mean is
+    // 10.700000000000001, so the fourth step is ~4e-16 and cannot be represented — a residue, not a loss.
+    const values = [1.7, 10.3, 20.1, 10.7];
+    expect(summarizeNumericSamples(metric, samples(values)).mean).toBeCloseTo(10.7, 12);
+    const parts = values.map((value, index) => summarizeNumericSamples(metric, samples([value], `p${index}`, index)));
+    expect(mergeNumericStatistics(parts).mean).toBeCloseTo(10.7, 12);
   });
 });

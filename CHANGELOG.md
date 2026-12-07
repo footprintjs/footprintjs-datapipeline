@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Added
+
+- `summarizeNumericWeightedSamples` / `mergeNumericWeightedStatistics`: mergeable
+  statistics for samples that are averages over a counted population (latency per
+  operation, weighted by operation count). The metric's `weighting` is the new
+  `'sample-weight'` value; the plain sample statistics still accept
+  `'equal-per-sample'` only.
+- `numericQuantileRange`: the threshold range holding a nearest-rank quantile, by
+  samples or (weighted statistics) by weight. A range, never an interpolated point.
+
+### Fixed
+
+- The mean's precision guard no longer refuses ordinary decimal data such as
+  `[1.7, 10.3, 20.1, 10.7]`: a rounding residue far below the values' spread is not
+  a material loss. Large offsets with a small spread are still refused.
+
 ## [0.12.0]
 
 ### Changed

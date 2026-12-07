@@ -1,8 +1,10 @@
 import type { JsonObject, ObservationRef, TimeBasis, VersionedRef } from '../contracts.js';
 import { assertTimestamp, canonical, ensure } from '../validation.js';
 export interface NumericMetricDefinition { readonly sourceRef: VersionedRef; readonly metricRef: VersionedRef; readonly unit: string;
-  readonly grain: string; readonly weighting: 'equal-per-sample'; readonly clock: TimeBasis; readonly dimensions: JsonObject;
+  readonly grain: string; readonly weighting: NumericWeighting; readonly clock: TimeBasis; readonly dimensions: JsonObject;
   readonly populationRef: VersionedRef; readonly retentionPolicyRef: VersionedRef; readonly gtThresholds: readonly number[] }
+/** `sample-weight` belongs to `summarizeNumericWeightedSamples`; the sample statistics accept `equal-per-sample` only. */
+export type NumericWeighting = 'equal-per-sample' | 'sample-weight';
 export type NumericSample = { readonly inputRef: ObservationRef; readonly at: string } &
   ({ readonly status: 'valid'; readonly value: number } | { readonly status: 'missing' | 'invalid' });
 export interface NumericAnchor { readonly value: number; readonly at: string; readonly inputRef: ObservationRef }
@@ -30,10 +32,17 @@ export function numericDifference(left: number, right: number): number {
     'Numeric precision loss in subtraction; use a metric representation with a smaller offset');
   return delta;
 }
-function meanStep(mean: number, step: number): number {
+/**
+ * Move a mean by `step`. The loss refused is material against the step OR
+ * against `spread`, the range (max − min) of the values the mean is over: a
+ * rounding residue far below the data's own spread — e.g. decimal latencies
+ * like 10.7 meeting a running mean of 10.700000000000001 — is not a material
+ * loss, while a step lost at a large offset with a small spread still is.
+ */
+export function meanStep(mean: number, step: number, spread = 0): number {
   const next = mean + step;
   ensure(Number.isFinite(next), 'Numeric mean overflow');
-  ensure(Math.abs((next - mean) - step) <= Math.abs(step) * PRECISION_LOSS_FRACTION,
+  ensure(Math.abs((next - mean) - step) <= Math.max(Math.abs(step), Number.isFinite(spread) ? spread : Number.MAX_VALUE) * PRECISION_LOSS_FRACTION,
     'Numeric precision loss in mean update; use a metric representation with a smaller offset');
   return next;
 }
@@ -56,17 +65,17 @@ export function numericJson<T>(value: T, maximumBytes = MAX_BYTES): T {
   ensure(Buffer.byteLength(encoded) <= maximumBytes, 'Numeric JSON exceeds its byte size limit');
   return JSON.parse(encoded) as T;
 }
-function bag(value: unknown, keys: readonly string[], label: string): asserts value is Bag {
+export function bag(value: unknown, keys: readonly string[], label: string): asserts value is Bag {
   ensure(value !== null && typeof value === 'object' && !Array.isArray(value), `${label} must be an object`);
   ensure(Object.keys(value).every(key => keys.includes(key)), `${label} has unsupported fields`);
 }
-function text(value: unknown, maximum = 256): asserts value is string {
+export function text(value: unknown, maximum = 256): asserts value is string {
   ensure(typeof value === 'string' && value.trim().length > 0 && Buffer.byteLength(value) <= maximum, 'Numeric identity text exceeds its bounds or is missing');
 }
-function ref(value: unknown): asserts value is VersionedRef {
+export function ref(value: unknown): asserts value is VersionedRef {
   bag(value, ['id', 'version'], 'Numeric versioned reference'); text(value.id); text(value.version);
 }
-function inputRef(value: unknown): asserts value is ObservationRef {
+export function inputRef(value: unknown): asserts value is ObservationRef {
   bag(value, ['kind', 'id'], 'Numeric observation reference'); ensure(value.kind === 'observation', 'Numeric samples need exact observation references'); text(value.id, 1024);
 }
 export function numericInstant(value: unknown): string {
@@ -74,11 +83,11 @@ export function numericInstant(value: unknown): string {
   ensure(!/\.\d{4,}/.test(value), 'Numeric timestamps require millisecond-or-coarser precision');
   return new Date(value).toISOString();
 }
-export function checkedMetric(input: NumericMetricDefinition): NumericMetricDefinition {
+export function checkedMetric(input: NumericMetricDefinition, weighting: NumericWeighting = 'equal-per-sample'): NumericMetricDefinition {
   const value = numericJson(input, 32 * 1024);
   bag(value, ['sourceRef', 'metricRef', 'unit', 'grain', 'weighting', 'clock', 'dimensions', 'populationRef', 'retentionPolicyRef', 'gtThresholds'], 'Numeric metric');
   ref(value.sourceRef); ref(value.metricRef); ref(value.populationRef); ref(value.retentionPolicyRef);
-  text(value.unit); text(value.grain); ensure(value.weighting === 'equal-per-sample', 'Numeric weighting must be equal-per-sample');
+  text(value.unit); text(value.grain); ensure(value.weighting === weighting, `Numeric weighting must be ${weighting}`);
   ensure(value.clock === 'source' || value.clock === 'collection', 'Numeric clock must be source or collection');
   ensure(value.dimensions !== null && typeof value.dimensions === 'object' && !Array.isArray(value.dimensions), 'Numeric dimensions must be a JSON object');
   numericJson(value.dimensions, 16 * 1024);
@@ -87,11 +96,11 @@ export function checkedMetric(input: NumericMetricDefinition): NumericMetricDefi
     && new Set(value.gtThresholds).size === value.gtThresholds.length, 'Numeric gt thresholds must be unique finite numbers within the32-threshold limit');
   return { ...value, gtThresholds: [...value.gtThresholds].sort((a, b) => a - b) };
 }
-type LocatedRef = Pick<NumericSupport, 'inputRef' | 'at'>;
-const supportKey = (value: LocatedRef) => value.inputRef.id;
-const chronological = (a: LocatedRef, b: LocatedRef) => a.at.localeCompare(b.at) || supportKey(a).localeCompare(supportKey(b));
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+export type LocatedRef = Pick<NumericSupport, 'inputRef' | 'at'>;
+export const supportKey = (value: LocatedRef) => value.inputRef.id;
+export const chronological = (a: LocatedRef, b: LocatedRef) => a.at.localeCompare(b.at) || supportKey(a).localeCompare(supportKey(b));
+export const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+export const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 function support(value: unknown): NumericSupport {
   bag(value, ['inputRef', 'at', 'status'], 'Numeric support'); inputRef(value.inputRef);
   ensure(['valid', 'missing', 'invalid'].includes(String(value.status)), 'Numeric support status is invalid');
@@ -176,7 +185,7 @@ export function summarizeNumericSamples(metric: NumericMetricDefinition, samples
     else {
       const step = delta / n, increment = delta * (delta * ((n - 1) / n));
       ensure(delta === 0 || step !== 0 && increment !== 0, 'Numeric arithmetic underflow would lose a nonzero variation');
-      mean = meanStep(mean, step); M2 += increment;
+      mean = meanStep(mean, step, Math.max(max!.value, value) - Math.min(min!.value, value)); M2 += increment;
     }
     ensure(Number.isFinite(mean) && Number.isFinite(M2) && M2 >= 0, 'Numeric arithmetic overflow or nonfinite M2');
     const current = { value, at: item.at, inputRef: { ...item.inputRef } };
@@ -203,7 +212,8 @@ export function mergeNumericStatistics(states: readonly NumericStatistics[]): Nu
     const n = result.count + state.count; let mean = result.mean, M2 = result.M2;
     if (state.count && result.count) {
       const delta = numericDifference(state.mean!, result.mean!);
-      mean = meanStep(result.mean!, delta * (state.count / n));
+      mean = meanStep(result.mean!, delta * (state.count / n),
+        Math.max(result.max!.value, state.max!.value) - Math.min(result.min!.value, state.min!.value));
       const between = delta * (delta * (result.count * (state.count / n)));
       ensure(delta === 0 || between !== 0, 'Numeric merge arithmetic underflow would lose a nonzero variation');
       M2 += state.M2 + between;

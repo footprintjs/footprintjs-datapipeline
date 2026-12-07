@@ -303,8 +303,32 @@ observations, with at most 32 configured thresholds; narrow windows or partition
 work when those bounds are reached. Overflow and unrepresentable variation are
 rejected. IEEE754 arithmetic is finite precision; a material-loss guard can refuse
 large offsets or cancellation, and does not promise arbitrary precision or a
-final-value error bound. Missing values never become zero. An average of sample averages remains
+final-value error bound. A rounding residue far below the values' own spread is
+not refused. Missing values never become zero. An average of sample averages remains
 equally weighted by samples; it is not an operation-weighted average or a median.
+
+When each sample is itself an average over a counted population — latency per
+operation over one poll, with that poll's operation count — use
+`summarizeNumericWeightedSamples(metric, weightUnit, samples)` with a metric whose
+`weighting` is `sample-weight`. Each valid sample carries a nonnegative safe-integer
+`weight`; `weightUnit` names what it counts (e.g. `operations`). The state keeps
+the weighted mean Σ(weight × value) / Σ(weight) — the figure summing every operation
+would give — total weight, per-threshold sample counts and the weight they carried,
+and min/max/first/last anchors with their weights. A sample of weight zero is
+counted (`zeroWeightCount`) but takes no part in the mean, anchors or thresholds.
+No variance is kept: a sample's internal spread cannot be recovered from its
+average. `mergeNumericWeightedStatistics(states)` merges disjoint states with the
+same metric and weight unit. Validation checks counts, weights and anchors against
+exact support; a threshold's weight is checked against the bounds its count allows,
+not recomputed.
+
+`numericQuantileRange(state, quantile, basis?)` reads where a nearest-rank quantile
+lies from the stored threshold counts and the min/max anchors. It returns a range
+between two configured thresholds — `{ rank, total, lower, upper }`, each bound with
+`inclusive` — never an interpolated point, and `null` when nothing was counted.
+Choose thresholds as histogram bucket edges to get the resolution you need. On
+weighted statistics, `basis: 'weight'` ranks units of weight; each unit sits at its
+sample's average, so a weight-basis p95 is not the p95 of individual operations.
 
 `compareNumericWindows({ current, baseline, policy })` compares these stored
 sample means. Each window provides its half-open range, numeric state and declared

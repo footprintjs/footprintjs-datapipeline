@@ -33,18 +33,23 @@ export function numericDifference(left: number, right: number): number {
   return delta;
 }
 /**
- * Move a mean by `step`. The loss refused is material against the step OR
- * against `spread`, the range (max − min) of the values the mean is over: a
- * rounding residue far below the data's own spread — e.g. decimal latencies
- * like 10.7 meeting a running mean of 10.700000000000001 — is not a material
- * loss, while a step lost at a large offset with a small spread still is.
+ * Move a running mean by `step`, compensated: `carry` is the part of earlier
+ * steps the last addition could not represent, added back here, and the new
+ * residue is returned with the mean — so many sub-ulp steps still add up
+ * (a sample with a tiny weight share never vanishes). The residue refused is
+ * material against the step OR against `spread`, the range (max − min) of the
+ * values the mean is over: a rounding residue far below the data's own spread
+ * — decimal latencies like 10.7 meeting a running mean of 10.700000000000001 —
+ * is not a material loss, while a step lost at a large offset with a small
+ * spread still is. The final mean is `mean + carry`.
  */
-export function meanStep(mean: number, step: number, spread = 0): number {
-  const next = mean + step;
+export function meanStep(mean: number, step: number, spread = 0, carry = 0): readonly [mean: number, carry: number] {
+  const total = step + carry, next = mean + total;
   ensure(Number.isFinite(next), 'Numeric mean overflow');
-  ensure(Math.abs((next - mean) - step) <= Math.max(Math.abs(step), Number.isFinite(spread) ? spread : Number.MAX_VALUE) * PRECISION_LOSS_FRACTION,
+  const residue = total - (next - mean);
+  ensure(Math.abs(residue) <= Math.max(Math.abs(total), Number.isFinite(spread) ? spread : Number.MAX_VALUE) * PRECISION_LOSS_FRACTION,
     'Numeric precision loss in mean update; use a metric representation with a smaller offset');
-  return next;
+  return [next, residue];
 }
 
 /** Bound traversal before canonical JSON validation; no accessors are executed. */
@@ -173,7 +178,7 @@ export function summarizeNumericSamples(metric: NumericMetricDefinition, samples
     if (checked.status === 'valid') ensure(finite((item as { value: number }).value), 'Numeric sample values must be finite');
     return { ...checked, ...(checked.status === 'valid' ? { value: (item as { value: number }).value } : {}) };
   }).sort(chronological);
-  const seen = new Set<string>(); let n = 0, mean = 0, M2 = 0;
+  const seen = new Set<string>(); let n = 0, mean = 0, carry = 0, M2 = 0;
   let min: NumericAnchor | null = null, max: NumericAnchor | null = null, first: NumericAnchor | null = null, last: NumericAnchor | null = null;
   const thresholds = definition.gtThresholds.map(threshold => ({ threshold, eligibleCount: 0, count: 0 }));
   for (const item of values) {
@@ -185,7 +190,7 @@ export function summarizeNumericSamples(metric: NumericMetricDefinition, samples
     else {
       const step = delta / n, increment = delta * (delta * ((n - 1) / n));
       ensure(delta === 0 || step !== 0 && increment !== 0, 'Numeric arithmetic underflow would lose a nonzero variation');
-      mean = meanStep(mean, step, Math.max(max!.value, value) - Math.min(min!.value, value)); M2 += increment;
+      [mean, carry] = meanStep(mean, step, Math.max(max!.value, value) - Math.min(min!.value, value), carry); M2 += increment;
     }
     ensure(Number.isFinite(mean) && Number.isFinite(M2) && M2 >= 0, 'Numeric arithmetic overflow or nonfinite M2');
     const current = { value, at: item.at, inputRef: { ...item.inputRef } };
@@ -194,7 +199,7 @@ export function summarizeNumericSamples(metric: NumericMetricDefinition, samples
     first ??= current; last = current;
     for (const counter of thresholds) { counter.eligibleCount++; if (value > counter.threshold) counter.count++; }
   }
-  return checkedStatistics({ ...empty(definition), count: n, mean: n ? mean : null, M2,
+  return checkedStatistics({ ...empty(definition), count: n, mean: n ? mean + carry : null, M2,
     sampleVariance: n > 1 ? M2 / (n - 1) : null, min, max, first, last, thresholds,
     missingCount: values.filter(item => item.status === 'missing').length, invalidCount: values.filter(item => item.status === 'invalid').length,
     support: values.map(({ inputRef, at, status }) => ({ inputRef, at, status })) });
@@ -204,7 +209,7 @@ export function summarizeNumericSamples(metric: NumericMetricDefinition, samples
 export function mergeNumericStatistics(states: readonly NumericStatistics[]): NumericStatistics {
   ensure(Array.isArray(states) && states.length > 0 && states.length <= MAX_NUMERIC_SUPPORT, 'Numeric merge needs1–4096states');
   const inputs = states.map(checkedStatistics).sort((a, b) => a.support[0]?.at.localeCompare(b.support[0]?.at ?? '') ?? -1);
-  const metric = inputs[0]!.metric; let result = empty(metric); const seen = new Set<string>();
+  const metric = inputs[0]!.metric; let result = empty(metric), carry = 0; const seen = new Set<string>();
   for (const state of inputs) {
     ensure(canonical(state.metric) === canonical(metric), 'Numeric metric identities are incompatible');
     for (const item of state.support) { ensure(!seen.has(supportKey(item)), 'Numeric merge has duplicate or overlapping support'); seen.add(supportKey(item)); }
@@ -212,8 +217,8 @@ export function mergeNumericStatistics(states: readonly NumericStatistics[]): Nu
     const n = result.count + state.count; let mean = result.mean, M2 = result.M2;
     if (state.count && result.count) {
       const delta = numericDifference(state.mean!, result.mean!);
-      mean = meanStep(result.mean!, delta * (state.count / n),
-        Math.max(result.max!.value, state.max!.value) - Math.min(result.min!.value, state.min!.value));
+      [mean, carry] = meanStep(result.mean!, delta * (state.count / n),
+        Math.max(result.max!.value, state.max!.value) - Math.min(result.min!.value, state.min!.value), carry);
       const between = delta * (delta * (result.count * (state.count / n)));
       ensure(delta === 0 || between !== 0, 'Numeric merge arithmetic underflow would lose a nonzero variation');
       M2 += state.M2 + between;
@@ -228,5 +233,5 @@ export function mergeNumericStatistics(states: readonly NumericStatistics[]): Nu
       thresholds: result.thresholds.map((item, index) => ({ ...item, eligibleCount: item.eligibleCount + state.thresholds[index]!.eligibleCount,
         count: item.count + state.thresholds[index]!.count })), support: [...result.support, ...state.support] };
   }
-  return checkedStatistics(result);
+  return checkedStatistics(result.mean === null ? result : { ...result, mean: result.mean + carry });
 }

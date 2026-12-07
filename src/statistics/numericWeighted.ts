@@ -83,7 +83,20 @@ export function checkedWeightedStatistics(input: NumericWeightedStatistics): Num
       'Numeric weighted mean/anchors disagree with extrema');
     ensure(first.inputRef.id === weighted[0]!.inputRef.id && last.inputRef.id === weighted.at(-1)!.inputRef.id,
       'Numeric weighted first/last anchors disagree with chronological support');
+    const valueOf = new Map<string, number>();
+    for (const item of [min, max, first, last]) {
+      const known = valueOf.get(item.inputRef.id);
+      ensure(known === undefined || known === item.value, 'Numeric weighted anchors give one observation two values');
+      valueOf.set(item.inputRef.id, item.value);
+    }
+    if (weighted.length === 1) ensure(min.value === max.value, 'A single weighted observation is its own minimum and maximum');
     if (min.value === max.value) ensure(value.weightedMean === min.value, 'Constant weighted observations require the constant as their mean');
+    else {
+      // The maximum's sample pulls the mean up by at least its share of the range, the minimum's down by its share.
+      const range = max.value - min.value, slack = range * 1e-9;
+      ensure(value.weightedMean >= min.value + (max.weight / total) * range - slack
+        && value.weightedMean <= max.value - (min.weight / total) * range + slack, 'Numeric weighted mean is impossible for its extrema weights');
+    }
   }
   ensure(Array.isArray(value.thresholds) && value.thresholds.length === metric.gtThresholds.length, 'Numeric weighted threshold state is incomplete');
   let cached: { ascending: number[]; smallest(k: number): number; largest(k: number): number } | undefined;
@@ -125,10 +138,10 @@ function emptyWeighted(metric: NumericMetricDefinition, weightUnit: string): Num
     thresholds: metric.gtThresholds.map(threshold => ({ threshold, eligibleCount: 0, count: 0, eligibleWeight: 0, weight: 0 })), support: [] };
 }
 /** The weighted mean moved toward `value` by `share` of the distance; precision loss is refused. */
-function toward(mean: number, value: number, share: number, spread: number): number {
+function toward(mean: number, value: number, share: number, spread: number, carry: number): readonly [number, number] {
   const delta = numericDifference(value, mean), step = delta * share;
   ensure(delta === 0 || step !== 0, 'Numeric weighted arithmetic underflow would lose a nonzero difference');
-  return meanStep(mean, step, spread);
+  return meanStep(mean, step, spread, carry);
 }
 const earlier = (a: NumericWeightedAnchor, b: NumericWeightedAnchor) => chronological(a, b) <= 0 ? a : b;
 const later = (a: NumericWeightedAnchor, b: NumericWeightedAnchor) => chronological(a, b) >= 0 ? a : b;
@@ -153,7 +166,7 @@ export function summarizeNumericWeightedSamples(metric: NumericMetricDefinition,
     if (checked.status === 'valid') ensure(finite((item as { value: unknown }).value), 'Numeric sample values must be finite');
     return { ...checked, ...(checked.status === 'valid' && { value: (item as { value: number }).value }) };
   }).sort(chronological);
-  const seen = new Set<string>(); let total = 0, mean = 0, zero = 0, valid = 0;
+  const seen = new Set<string>(); let total = 0, mean = 0, carry = 0, zero = 0, valid = 0;
   let min: NumericWeightedAnchor | null = null, max: NumericWeightedAnchor | null = null;
   let first: NumericWeightedAnchor | null = null, last: NumericWeightedAnchor | null = null;
   const thresholds = definition.gtThresholds.map(threshold => ({ threshold, eligibleCount: 0, count: 0, eligibleWeight: 0, weight: 0 }));
@@ -164,7 +177,8 @@ export function summarizeNumericWeightedSamples(metric: NumericMetricDefinition,
     const weight = item.weight!, value = item.value!;
     if (weight === 0) { zero++; continue; }
     const before = total; total = safeSum(total, weight);
-    mean = before === 0 ? value : toward(mean, value, weight / total, Math.max(max!.value, value) - Math.min(min!.value, value));
+    if (before === 0) mean = value;
+    else [mean, carry] = toward(mean, value, weight / total, Math.max(max!.value, value) - Math.min(min!.value, value), carry);
     const current = { value, at: item.at, inputRef: { ...item.inputRef }, weight };
     if (!min || value < min.value) min = current;
     if (!max || value > max.value) max = current;
@@ -177,7 +191,7 @@ export function summarizeNumericWeightedSamples(metric: NumericMetricDefinition,
   for (const counter of thresholds) counter.eligibleWeight = total;
   return checkedWeightedStatistics({ ...emptyWeighted(definition, weightUnit), count: valid, zeroWeightCount: zero,
     missingCount: values.filter(item => item.status === 'missing').length, invalidCount: values.filter(item => item.status === 'invalid').length,
-    weight: total, weightedMean: total ? mean : null, min, max, first, last, thresholds,
+    weight: total, weightedMean: total ? mean + carry : null, min, max, first, last, thresholds,
     support: values.map(({ inputRef, at, status, weight }) => ({ inputRef, at, status, ...(status === 'valid' && { weight: weight! }) })) });
 }
 
@@ -185,15 +199,15 @@ export function summarizeNumericWeightedSamples(metric: NumericMetricDefinition,
 export function mergeNumericWeightedStatistics(states: readonly NumericWeightedStatistics[]): NumericWeightedStatistics {
   ensure(Array.isArray(states) && states.length > 0 && states.length <= MAX_NUMERIC_SUPPORT, 'Numeric weighted merge needs 1–4096 states');
   const inputs = states.map(checkedWeightedStatistics).sort((a, b) => a.support[0]?.at.localeCompare(b.support[0]?.at ?? '') ?? -1);
-  const { metric, weightUnit } = inputs[0]!; let result = emptyWeighted(metric, weightUnit); const seen = new Set<string>();
+  const { metric, weightUnit } = inputs[0]!; let result = emptyWeighted(metric, weightUnit), carry = 0; const seen = new Set<string>();
   for (const state of inputs) {
     ensure(canonical(state.metric) === canonical(metric) && state.weightUnit === weightUnit, 'Numeric weighted metric identities are incompatible');
     for (const item of state.support) { ensure(!seen.has(supportKey(item)), 'Numeric weighted merge has duplicate or overlapping support'); seen.add(supportKey(item)); }
     ensure(seen.size <= MAX_NUMERIC_SUPPORT, 'Numeric weighted merged support exceeds 4096');
     const total = safeSum(result.weight, state.weight);
-    const weightedMean = !state.weight ? result.weightedMean : !result.weight ? state.weightedMean
-      : toward(result.weightedMean!, state.weightedMean!, state.weight / total,
-        Math.max(result.max!.value, state.max!.value) - Math.min(result.min!.value, state.min!.value));
+    let weightedMean = !state.weight ? result.weightedMean : state.weightedMean;
+    if (state.weight && result.weight) [weightedMean, carry] = toward(result.weightedMean!, state.weightedMean!, state.weight / total,
+      Math.max(result.max!.value, state.max!.value) - Math.min(result.min!.value, state.min!.value), carry);
     const pick = (a: NumericWeightedAnchor | null, b: NumericWeightedAnchor | null, better: (x: number, y: number) => boolean) =>
       !a ? b : !b ? a : better(b.value, a.value) ? b : b.value === a.value ? earlier(a, b) : a;
     result = { ...result, count: result.count + state.count, zeroWeightCount: result.zeroWeightCount + state.zeroWeightCount,
@@ -207,5 +221,5 @@ export function mergeNumericWeightedStatistics(states: readonly NumericWeightedS
           eligibleWeight: total, weight: safeSum(item.weight, other.weight) };
       }), support: [...result.support, ...state.support] };
   }
-  return checkedWeightedStatistics(result);
+  return checkedWeightedStatistics(result.weightedMean === null ? result : { ...result, weightedMean: result.weightedMean + carry });
 }

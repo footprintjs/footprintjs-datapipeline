@@ -13,11 +13,19 @@ export interface NumericRangeBound { readonly value: number; readonly inclusive:
 export interface NumericQuantileRange { readonly quantile: number; readonly basis: 'samples' | 'weight';
   readonly rank: number; readonly total: number; readonly lower: NumericRangeBound; readonly upper: NumericRangeBound }
 
-/** Smallest integer ≥ q·n, without letting a rounding error in q·n move the rank by one. */
+/**
+ * Smallest integer ≥ q·n, computed exactly: q is read as the decimal it was
+ * written as (0.7, not the binary 0.69999…), so neither rounding in q·n nor a
+ * large total moves the rank.
+ */
 function nearestRank(quantile: number, total: number): number {
-  const exact = quantile * total, near = Math.round(exact);
-  const rank = Math.abs(exact - near) <= Number.EPSILON * Math.max(1, exact) * 4 ? near : Math.ceil(exact);
-  return Math.max(1, rank);
+  const [mantissa, exponent = '0'] = String(quantile).split('e');
+  const [whole, fraction = ''] = mantissa!.split('.');
+  const scale = fraction.length - Number(exponent);
+  const numerator = BigInt(whole! + fraction) * BigInt(total) * (scale < 0 ? 10n ** BigInt(-scale) : 1n);
+  const denominator = scale > 0 ? 10n ** BigInt(scale) : 1n;
+  const rank = (numerator + denominator - 1n) / denominator;
+  return Math.max(1, Number(rank));
 }
 
 /**

@@ -25,6 +25,10 @@ describe('quantile range from stored threshold counts', () => {
     // 0.7 × 10 is 7.000000000000001 in IEEE754; the nearest rank is 7, not 8.
     const ten = summarizeNumericSamples(metric, samples([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
     expect(numericQuantileRange(ten, 0.7)?.rank).toBe(7);
+    // A weight total past 2^49: 0.9 × (1e15 + 7) = 900000000000006.3, so the rank is …007, not …006.
+    const big = summarizeNumericWeightedSamples({ ...weightedMetric, gtThresholds: [] }, 'operations', weighted([[1, 1e15], [2, 7]]));
+    expect(numericQuantileRange(big, 0.9, 'weight')?.rank).toBe(900000000000007);
+    expect(numericQuantileRange(big, 1e-7, 'weight')?.rank).toBe(100000001);
   });
 
   it('always contains the true nearest-rank value (generated cases)', () => {

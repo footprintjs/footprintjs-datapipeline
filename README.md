@@ -303,7 +303,7 @@ observations, with at most 32 configured thresholds; narrow windows or partition
 work when those bounds are reached. Overflow and unrepresentable variation are
 rejected. IEEE754 arithmetic is finite precision; a material-loss guard can refuse
 large offsets or cancellation, and does not promise arbitrary precision or a
-final-value error bound. A rounding residue far below the values' own spread is
+final-value error bound. A rounding residue is carried into the next step, and one far below the values' spread is
 not refused. Missing values never become zero. An average of sample averages remains
 equally weighted by samples; it is not an operation-weighted average or a median.
 

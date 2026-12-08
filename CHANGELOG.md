@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.13.0] - 2026-12-07
+
 ### Added
 
 - `summarizeNumericWeightedSamples` / `mergeNumericWeightedStatistics`: mergeable

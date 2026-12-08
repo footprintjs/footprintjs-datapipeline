@@ -5,7 +5,7 @@ A small TypeScript library for collecting observations, deriving new observation
 For developers integrating finite source adapters, transforms and storage backends. [Published npm package and documentation](https://www.npmjs.com/package/footprintjs-datapipeline):
 
 ```sh
-npm install footprintjs-datapipeline@^0.12.0 footprintjs@^14.0.0 foottrace@^2.1.0
+npm install footprintjs-datapipeline@^0.13.0 footprintjs@^14.0.0 foottrace@^2.1.0
 ```
 
 Node.js 22.13 or later is required.

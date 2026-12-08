@@ -3,7 +3,10 @@
 `ci.yml` owns the existing Node 22/24 full check, example and disposable Influx
 service, plus the Node 22.13 minimum-runtime SQLite check. Preserve those gates.
 The shared file-size job is pinned to a reviewed checker commit. Its empty
-baseline permits no oversized-source exception or exclusion. Both runtime jobs
+baseline permits no oversized-source exception or exclusion. Push checks run
+on `main` only; a branch is checked by its pull request. A new branch's first
+push has no base commit, so the file-size check could not compare it and
+failed while the pull request's run passed. Both runtime jobs
 finish independently so a failure on one Node profile does not cancel the other.
 
 The source lock pins the development cohort to FootPrint 14.0.0 and Foottrace

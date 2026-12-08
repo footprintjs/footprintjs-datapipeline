@@ -90,7 +90,7 @@ function policy(publish, ci) {
   assert.deepEqual(lines.map(line => line.trim()), [
     'npm publish "$ARCHIVE" --ignore-scripts --access public --registry=https://registry.npmjs.org',
   ]);
-  assert.deepEqual(ci.on, { push: null, pull_request: null, workflow_call: null });
+  assert.deepEqual(ci.on, { push: { branches: ['main'] }, pull_request: null, workflow_call: null });
   assert.deepEqual(ci.permissions, { contents: 'read' });
   assert.equal(ci.jobs['file-size'].uses,
     'footprintjs/ci/.github/workflows/file-size.yml@378ab4e25a73620619f423bf661c292fcb6de538');

@@ -12,7 +12,10 @@ Node.js 22.13 or later is required.
 
 ## Current source runtime cohort
 
-The 0.12 line requires `footprintjs ^14.0.0` and `foottrace ^2.1.0` as peers.
+This source accepts `footprintjs ^14.0.0` and `foottrace ^2.1.0 || ^3.3.1`
+as required peers. Pick a reader supported by the engine you install. For
+example, FootPrint 14.0.0 pairs with Foottrace 2.1.0, while FootPrint 14.11.0
+can use Foottrace 3.3.1. Keep the older pair for the 0.13.0 release above.
 Update both requirements in every consuming workspace and regenerate the app
 lockfile so the host and pipeline share one physical install of each. The host
 passes its native `FlowChart` to `runWindowFlow` and can replay the returned

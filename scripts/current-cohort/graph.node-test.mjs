@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { assertCohort } from './graph.mjs';
 
 // Inert path/version DATA only. No fake modules, package install, runtime import or native proof.
@@ -41,5 +42,15 @@ test('refuses each old engine line and an earlier trace even at the right owner 
   for (const version of ['1.11.1', '2.0.0']) {
     const f = facts(); f.versions.foottrace = version;
     assert.throws(() => assertCohort(f, 'candidate-source-version'), /foottrace: wrong current cohort/);
+  }
+});
+
+test('the host supplies the reader on either supported line and the floor stays covered', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.peerDependencies.foottrace, '^2.1.0 || ^3.3.1');
+  assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0');
+  for (const name of ['footprintjs', 'foottrace']) {
+    assert.equal(pkg.dependencies?.[name], undefined);
+    assert.notEqual(pkg.peerDependenciesMeta?.[name]?.optional, true);
   }
 });

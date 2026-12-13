@@ -5,17 +5,17 @@ A small TypeScript library for collecting observations, deriving new observation
 For developers integrating finite source adapters, transforms and storage backends. [Published npm package and documentation](https://www.npmjs.com/package/footprintjs-datapipeline):
 
 ```sh
-npm install footprintjs-datapipeline@^0.13.0 footprintjs@^14.0.0 foottrace@^2.1.0
+npm install footprintjs-datapipeline@^0.14.0 footprintjs@^14.11.0 foottrace@^3.3.1
 ```
 
 Node.js 22.13 or later is required.
 
 ## Current source runtime cohort
 
-This source accepts `footprintjs ^14.0.0` and `foottrace ^2.1.0 || ^3.3.1`
+Version 0.14.0 accepts `footprintjs ^14.0.0` and `foottrace ^2.1.0 || ^3.3.1`
 as required peers. Pick a reader supported by the engine you install. For
 example, FootPrint 14.0.0 pairs with Foottrace 2.1.0, while FootPrint 14.11.0
-can use Foottrace 3.3.1. Keep the older pair for the 0.13.0 release above.
+can use Foottrace 3.3.1. Use the older pair on 0.13.0.
 Update both requirements in every consuming workspace and regenerate the app
 lockfile so the host and pipeline share one physical install of each. The host
 passes its native `FlowChart` to `runWindowFlow` and can replay the returned

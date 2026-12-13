@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The pipeline can now share Foottrace 3.3.1 and later 3.x releases with
+  a compatible engine such as FootPrint 14.11.0. Existing Foottrace 2.x
+  hosts from 2.1.0 onward keep their current install.
+
 ## [0.13.0] - 2026-12-07
 
 ### Added

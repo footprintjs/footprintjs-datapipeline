@@ -1,6 +1,6 @@
 # Current-cohort test driver
 
-This folder is sealed behind `scripts/current-cohort.mjs`. The hosted driver
+The floor check enters through `scripts/current-cohort.mjs`. The hosted driver
 builds the package with its normal prepack command and installs the resulting
 archive in a fresh consumer outside the checkout.
 
@@ -47,6 +47,16 @@ still match before and after the consumer runs.
 The evidence root retains `candidate.tgz`, `candidate.json`, `cohort.json`,
 before/after installed and archive facts and `RESULT.json`. The unchanged
 release workflow preserves its Node 24 candidate only after this check passes.
+
+On pull requests only, `engine-candidate.mjs` takes that same evidence path.
+It requires a passing floor result, checks the archive against its recorded
+size and SHA-256, then installs it in a second isolated consumer. This host
+resolves exactly FootPrint 15.0.0-rc.0 and Foottrace 3.3.1 from npm, saves
+the new lock and runs strict `npm ci` with lifecycle scripts disabled.
+The same installed-owner, archive, TypeScript, replay and execution checks
+run again. Their evidence lives under `engine-candidate/`. An unavailable
+release candidate fails the PR check. The source lock and release install
+still use the original floor.
 
 Both root and candidate resolve FP/FT through their real installed package contexts. Package-owner directory identity is compared, so an ESM/CJS conditional entry-file difference is not a false duplicate. At ordinary direct/scoped node_modules package locations, actual regular package.json DATA supplies the package name/version; npm alias slots therefore count as owners. Missing/unreadable package identity refuses rather than proving absence. The bounded filesystem scan also finds owners absent from npm's lock graph, including copies of the same version. Hidden assets inside packages are scanned normally; only hidden package-store positions at node_modules boundaries are refused. An ordinary `.bin` directory directly below any node_modules is traversed, including ordinary and dot descendants. Only its immediate executable-file links may resolve to a regular file within the canonical consumer node_modules tree; directory, outside, prefix-sibling and deeper links refuse. A linked module-root or whole `.bin` container also refuses. No directory tree disappears merely because its name is `.bin`. Before traversal, direct `.bin` and scope containers also classify any own regular package.json through the same bounded manifest-identity rules as package slots; only ENOENT means a container has no own package. A native identity there counts as a physical owner, even at the same version. Malformed, linked, directory or otherwise unreadable own identities refuse. Normal manifest-less containers and immediate executable-file links retain their existing behavior. Link admission checks kind and containment; it does not execute a command or establish its behavior. Unknown symlink/store layouts refuse; this ordinary npm profile is not a claim about pnpm/workspaces or arbitrary module loaders. The hidden-asset control is a generic prior-rule false-positive class: root reports actual retained FP11 has no hidden archive members; no actual FP11 hosted hidden-asset failure is claimed.
 

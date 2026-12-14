@@ -5,7 +5,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirS
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { COHORT } from './graph.mjs';
+import { assertCandidateLock, COHORT, ENGINE_CANDIDATE } from './graph.mjs';
 import { inspectInstalled } from './installed.mjs';
 
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -43,6 +43,17 @@ function consumerLock(locked, consumerManifest, manifest, archiveBytes) {
 
 /** Hosted proof driver only. No publication or consumer/source manifest rewriting. */
 export async function runCurrentCohort(sourceInput, evidenceInput) {
+  return runProof(sourceInput, evidenceInput, COHORT);
+}
+
+export async function runEngineCandidate(sourceInput, floor) {
+  assert.ok(isAbsolute(floor), 'Pass the original absolute evidence directory');
+  assert.equal(json(join(floor, 'RESULT.json')).status, 'PASSED');
+  assert.deepEqual(json(join(floor, 'cohort.json')).dependencies, COHORT);
+  return runProof(sourceInput, join(floor, 'engine-candidate'), ENGINE_CANDIDATE, floor);
+}
+
+async function runProof(sourceInput, evidenceInput, pair, floor) {
   assert.ok(typeof evidenceInput === 'string' && isAbsolute(evidenceInput), 'Pass one fresh absolute evidence directory');
   const source = realpathSync(sourceInput);
   const evidence = resolve(evidenceInput);
@@ -61,7 +72,7 @@ export async function runCurrentCohort(sourceInput, evidenceInput) {
   let count = 0;
   let timedOut = false;
   const save = (name, value) => writeFileSync(join(evidence, name), JSON.stringify(value, null, 2) + '\n');
-  save('cohort.json', { dependencies: COHORT });
+  save('cohort.json', { dependencies: pair });
   const command = (program, args, cwd) => {
     const id = String(++count).padStart(2, '0');
     const result = spawnSync(program, args, { cwd, env: environment, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
@@ -80,7 +91,8 @@ export async function runCurrentCohort(sourceInput, evidenceInput) {
     const locked = json(join(source, 'package-lock.json')).packages;
     const pack = join(work, 'pack'); mkdirSync(pack);
     const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    command(npm, ['pack', '--pack-destination', pack], source); // Normal own prepack/build, never --ignore-scripts.
+    if (pair === COHORT) command(npm, ['pack', '--pack-destination', pack], source); // Normal prepack/build.
+    else copyFileSync(join(floor, 'candidate.tgz'), join(pack, 'candidate.tgz'));
     const entries = readdirSync(pack);
     assert.equal(entries.length, 1, 'Own pack must produce exactly one candidate');
     assert.equal(basename(entries[0]), entries[0]); assert.match(entries[0], /\.tgz$/);
@@ -89,13 +101,14 @@ export async function runCurrentCohort(sourceInput, evidenceInput) {
     assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1 && stat.size > 0 && stat.size <= 64 * 1024 * 1024);
     const bytes = readFileSync(archive);
     const archiveSha256 = createHash('sha256').update(bytes).digest('hex');
-    copyFileSync(archive, join(evidence, 'candidate.tgz'));
-    save('candidate.json', { name: manifest.name, version: manifest.version, bytes: bytes.length,
-      sha256: archiveSha256 });
+    const identity = { name: manifest.name, version: manifest.version, bytes: bytes.length, sha256: archiveSha256 };
+    if (pair === COHORT) copyFileSync(archive, join(evidence, 'candidate.tgz'));
+    else assert.deepEqual(identity, json(join(floor, 'candidate.json')), 'Archive differs from tested floor');
+    save('candidate.json', identity);
     const consumer = join(work, 'consumer'); mkdirSync(consumer);
     const archiveSpec = `file:${relative(consumer, archive).split(sep).join('/')}`;
     const consumerManifest = { name: 'datapipeline-current-cohort-check', version: '0.0.0', private: true, type: 'module',
-      dependencies: { [manifest.name]: archiveSpec, ...COHORT },
+      dependencies: { [manifest.name]: archiveSpec, ...pair },
       devDependencies: { typescript: locked['node_modules/typescript'].version, '@types/node': locked['node_modules/@types/node'].version } };
     writeFileSync(join(consumer, 'package.json'), JSON.stringify(consumerManifest, null, 2) + '\n');
     writeFileSync(join(consumer, 'tsconfig.json'), JSON.stringify({ compilerOptions: {
@@ -105,24 +118,28 @@ export async function runCurrentCohort(sourceInput, evidenceInput) {
     copyFileSync(join(ownFolder, 'consumer.ts'), join(consumer, 'consumer.ts'));
     copyFileSync(join(ownFolder, 'prepared.ts'), join(consumer, 'prepared.ts'));
     const consumerLockfile = join(consumer, 'package-lock.json');
-    // npm 10 can re-resolve a seeded lock during install. Supply the closed
-    // fixture lock so both npm majors can perform a normal frozen install.
-    const lockBytes = JSON.stringify(consumerLock(locked, consumerManifest, manifest, bytes), null, 2) + '\n';
-    writeFileSync(consumerLockfile, lockBytes);
-    const lockSha256 = createHash('sha256').update(lockBytes).digest('hex');
+    const flags = ['--strict-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'];
+    if (pair === COHORT) {
+      // npm 10 can re-resolve a seeded lock during install. Keep the closed floor fixture offline.
+      writeFileSync(consumerLockfile, JSON.stringify(consumerLock(locked, consumerManifest, manifest, bytes), null, 2) + '\n');
+    } else {
+      command(npm, ['install', '--package-lock-only', ...flags], consumer);
+      assertCandidateLock(json(consumerLockfile));
+    }
+    const lockSha256 = createHash('sha256').update(readFileSync(consumerLockfile)).digest('hex');
     copyFileSync(consumerLockfile, join(evidence, 'consumer-lock.json'));
     copyFileSync(join(consumer, 'package.json'), join(evidence, 'consumer-package.json'));
-    command(npm, ['ci', '--offline', '--strict-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'], consumer);
+    command(npm, ['ci', ...(pair === COHORT ? ['--offline'] : []), ...flags], consumer);
     assert.deepEqual(json(join(consumer, 'node_modules', manifest.name, 'package.json')), manifest, 'Packed manifest drift');
     command(npm, ['ls', '--all', '--json'], consumer);
-    save('installed-before.json', inspectInstalled(consumer, manifest.version));
+    save('installed-before.json', inspectInstalled(consumer, manifest.version, pair));
     command('python3', [join(ownFolder, 'archive_payload.py'), archive, consumer,
       join(evidence, 'archive-before.json'), manifest.version, archiveSha256, lockSha256], consumer);
     command(process.execPath, [join(consumer, 'node_modules/typescript/bin/tsc'), '--project', join(consumer, 'tsconfig.json')], consumer);
     command(process.execPath, [join(consumer, 'dist/consumer.js')], consumer);
     command('python3', [join(ownFolder, 'archive_payload.py'), archive, consumer,
       join(evidence, 'archive-after.json'), manifest.version, archiveSha256, lockSha256], consumer);
-    save('installed-after.json', inspectInstalled(consumer, manifest.version));
+    save('installed-after.json', inspectInstalled(consumer, manifest.version, pair));
   } catch (error) { errors.push(error); }
   // Do not assert, throw or write evidence from a finally block that could hide the primary error.
   // A timed-out hosted job owns process-tree teardown; this driver does not claim descendant cleanup.

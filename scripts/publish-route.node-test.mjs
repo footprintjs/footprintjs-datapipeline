@@ -120,6 +120,11 @@ function policy(publish, ci) {
     assert.equal(selected[0].if, undefined);
     assert.equal(selected[0]['continue-on-error'], undefined);
   }
+  const rc = step(check, 'Check the same package on FootPrint 15 RC');
+  assert.equal(rc.if, "github.event_name == 'pull_request'");
+  assert.equal(rc.run, 'node scripts/current-cohort/engine-candidate.mjs "$RUNNER_TEMP/datapipeline-current-cohort-evidence"');
+  assert.equal(rc['continue-on-error'], undefined);
+  assert.ok(check.steps.indexOf(rc) > check.steps.indexOf(step(check, 'Check actual packed current cohort')));
   const tested = step(check, 'Preserve the release-tested Node24 candidate');
   assert.equal(tested.uses, UPLOAD);
   assert.equal(tested.if, "${{ github.event_name == 'release' && matrix.node == 24 }}");

@@ -21,6 +21,10 @@ lockfile so the host and pipeline share one physical install of each. The host
 passes its native `FlowChart` to `runWindowFlow` and can replay the returned
 native snapshot with the shared Foottrace reader.
 
+This branch also admits exactly `footprintjs@15.0.0-rc.0` for testing with
+`foottrace@3.3.1`. The pull request check reuses the same packed pipeline on
+both pairs. The published 0.14.0 peer range remains on FootPrint 14.
+
 The packed-consumer check uses the public FootPrint 14.0.0 and Foottrace 2.1.0
 releases from the source lock. It compiles the public declarations and exercises
 the caller-authored chart, stored trace replay, collection, derivation,

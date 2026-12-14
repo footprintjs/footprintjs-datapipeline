@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a peer option for FootPrint 15.0.0-rc.0 with a separate packed consumer
+  check on Foottrace 3.3.1. Keep the FootPrint 14 and Foottrace 2.1 floors.
+
 ## [0.14.0] - 2026-12-13
 
 - The pipeline can now share Foottrace 3.3.1 and later 3.x releases with

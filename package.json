@@ -59,7 +59,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "footprintjs": "^14.0.0",
+    "footprintjs": "^14.0.0 || 15.0.0-rc.0",
     "foottrace": "^2.1.0 || ^3.3.1"
   },
   "devDependencies": {

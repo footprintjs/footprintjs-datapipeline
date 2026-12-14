@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { assertCohort } from './graph.mjs';
+import { assertCandidateLock, assertCohort, ENGINE_CANDIDATE } from './graph.mjs';
 
 // Inert path/version DATA only. No fake modules, package install, runtime import or native proof.
 function facts() {
@@ -15,6 +15,41 @@ function facts() {
 }
 test('admits only the explicit exact current cohort with one shared physical owner', () => {
   const f = facts(); assert.equal(assertCohort(f, 'candidate-source-version'), f);
+});
+
+test('the 15.0.0 check rejects prereleases, old engines and incompatible readers', () => {
+  const f = facts();
+  const check15 = () => assertCohort(f, 'candidate-source-version', ENGINE_CANDIDATE);
+  assert.throws(check15, /footprintjs: wrong current cohort/);
+  f.versions.footprintjs = '15.0.0-rc.0';
+  assert.throws(check15, /footprintjs: wrong current cohort/);
+  f.versions.footprintjs = '15.0.0';
+  assert.throws(check15, /foottrace: wrong current cohort/);
+  f.versions.foottrace = '3.3.1';
+  assert.equal(check15(), f);
+  assert.throws(() => assertCohort(f, 'candidate-source-version'), /footprintjs: wrong current cohort/);
+  assert.throws(() => assertCohort(f, 'candidate-source-version', {}), /Unknown cohort/);
+  f.physical.footprintjs.push('/consumer/node_modules/another-engine');
+  assert.throws(check15, /duplicate physical owner/);
+});
+
+test('the 15.0.0 pair requires exact public registry archives with integrity', () => {
+  const packages = { '': { dependencies: { ...ENGINE_CANDIDATE } } };
+  for (const [name, version] of Object.entries(ENGINE_CANDIDATE)) {
+    packages[`node_modules/${name}`] = { version, integrity: 'sha512-' + Buffer.alloc(64).toString('base64'),
+      resolved: `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz` };
+  }
+  assertCandidateLock({ packages });
+  for (const name of ['footprintjs', 'foottrace']) {
+    const path = `node_modules/${name}`;
+    const replace = change => assertCandidateLock({ packages: { ...packages, [path]: { ...packages[path], ...change } } });
+    assert.throws(() => replace({ version: name === 'footprintjs' ? '15.0.0-rc.0' : '2.1.0' }), /wrong locked candidate/);
+    assert.throws(() => replace({ resolved: 'file:local.tgz' }), /public registry archive/);
+    assert.throws(() => replace({ integrity: 'sha512-short' }), /missing archive integrity/);
+    const changed = structuredClone(packages);
+    changed[''].dependencies[name] = '*';
+    assert.throws(() => assertCandidateLock({ packages: changed }), /request the exact version/);
+  }
 });
 for (const name of ['footprintjs', 'foottrace']) {
   test(`${name}: a hidden same-version copy is refused even when the lock and root/DP resolutions look clean`, () => {
@@ -48,7 +83,11 @@ test('refuses each old engine line and an earlier trace even at the right owner 
 test('the host supplies the reader on either supported line and the floor stays covered', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.peerDependencies.foottrace, '^2.1.0 || ^3.3.1');
-  assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0');
+  assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0 || ^15.0.0');
+  const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')).packages;
+  assert.deepEqual(lock[''].peerDependencies, pkg.peerDependencies);
+  assert.equal(lock['node_modules/footprintjs'].version, '14.0.0');
+  assert.equal(lock['node_modules/foottrace'].version, '2.1.0');
   for (const name of ['footprintjs', 'foottrace']) {
     assert.equal(pkg.dependencies?.[name], undefined);
     assert.notEqual(pkg.peerDependenciesMeta?.[name]?.optional, true);

@@ -2,8 +2,10 @@
 
 ## Unreleased
 
-- Add a peer option for FootPrint 15.0.0-rc.0 with a separate packed consumer
-  check on Foottrace 3.3.1. Keep the FootPrint 14 and Foottrace 2.1 floors.
+## [0.15.0] - 2026-12-14
+
+- Support FootPrint 15 with Foottrace 3.3.1 or later in the 3.x line.
+  The same package still supports FootPrint 14.0.0 with Foottrace 2.1.0.
 
 ## [0.14.0] - 2026-12-13
 

@@ -92,7 +92,7 @@ jobs:
       - run: npm pack --dry-run
       - name: Check actual packed current cohort
         run: node scripts/current-cohort.mjs "$RUNNER_TEMP/datapipeline-current-cohort-evidence"
-      - name: Check the same package on FootPrint 15 RC
+      - name: Check the same package on FootPrint 15
         if: github.event_name == 'pull_request'
         run: node scripts/current-cohort/engine-candidate.mjs "$RUNNER_TEMP/datapipeline-current-cohort-evidence"
       - name: Preserve the release-tested Node24 candidate

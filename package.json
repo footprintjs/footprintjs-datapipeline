@@ -1,6 +1,6 @@
 {
   "name": "footprintjs-datapipeline",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "TypeScript collection and derivation flows with recorded lineage and publication evidence, built on FootPrint.",
   "type": "module",
   "license": "MIT",
@@ -59,7 +59,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "footprintjs": "^14.0.0 || 15.0.0-rc.0",
+    "footprintjs": "^14.0.0 || ^15.0.0",
     "foottrace": "^2.1.0 || ^3.3.1"
   },
   "devDependencies": {

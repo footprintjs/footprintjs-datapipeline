@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
 export const COHORT = Object.freeze({ footprintjs: '14.0.0', foottrace: '2.1.0' });
-export const ENGINE_CANDIDATE = Object.freeze({ footprintjs: '15.0.0-rc.0', foottrace: '3.3.1' });
+export const ENGINE_CANDIDATE = Object.freeze({ footprintjs: '15.0.0', foottrace: '3.3.1' });
 
-/** A fresh registry lock is required for the RC. npm ci checks the retained integrity values. */
+/** A fresh registry lock is required for the FootPrint 15 check. npm ci checks the retained integrity values. */
 export function assertCandidateLock(lock) {
   for (const [name, version] of Object.entries(ENGINE_CANDIDATE)) {
     assert.equal(lock.packages[''].dependencies[name], version, `${name}: host must request the exact version`);

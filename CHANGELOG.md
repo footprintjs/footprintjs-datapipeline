@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use Foottrace 4 with FootPrintJS 15.2.0 to replay stored pipeline snapshots. Existing Foottrace 2 and 3 installations remain supported.
+
 ## [0.15.0] - 2026-12-14
 
 - Support FootPrint 15 with Foottrace 3.3.1 or later in the 3.x line.

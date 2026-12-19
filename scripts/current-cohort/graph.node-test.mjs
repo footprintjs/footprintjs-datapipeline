@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { assertCandidateLock, assertCohort, ENGINE_CANDIDATE } from './graph.mjs';
+import { assertCandidateLock, assertCohort, ENGINE_CANDIDATE, READER_4 } from './graph.mjs';
 
 // Inert path/version DATA only. No fake modules, package install, runtime import or native proof.
 function facts() {
@@ -15,6 +15,18 @@ function facts() {
 }
 test('admits only the explicit exact current cohort with one shared physical owner', () => {
   const f = facts(); assert.equal(assertCohort(f, 'candidate-source-version'), f);
+});
+
+test('the Foottrace 4 host rejects earlier and prerelease readers', () => {
+  assert.deepEqual(READER_4, { footprintjs: '15.2.0', foottrace: '4.0.0' });
+  const f = facts();
+  Object.assign(f.versions, READER_4);
+  const check = () => assertCohort(f, 'candidate-source-version', READER_4);
+  assert.equal(check(), f);
+  for (const version of ['3.3.1', '4.0.0-rc.0']) {
+    f.versions.foottrace = version;
+    assert.throws(check, /foottrace: wrong current cohort/);
+  }
 });
 
 test('the 15.0.0 check rejects prereleases, old engines and incompatible readers', () => {
@@ -80,9 +92,9 @@ test('refuses each old engine line and an earlier trace even at the right owner 
   }
 });
 
-test('the host supplies the reader on either supported line and the floor stays covered', () => {
+test('the host supplies the reader on every supported line and the floor stays covered', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
-  assert.equal(pkg.peerDependencies.foottrace, '^2.1.0 || ^3.3.1');
+  assert.equal(pkg.peerDependencies.foottrace, '^2.1.0 || ^3.3.1 || ^4.0.0');
   assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0 || ^15.0.0');
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')).packages;
   assert.deepEqual(lock[''].peerDependencies, pkg.peerDependencies);

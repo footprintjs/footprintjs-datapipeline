@@ -50,11 +50,12 @@ release workflow preserves its Node 24 candidate only after this check passes.
 
 On pull requests only, `engine-candidate.mjs` takes that same evidence path.
 It requires a passing floor result, checks the archive against its recorded
-size and SHA-256, then installs it in a second isolated consumer. This host
-resolves exactly FootPrint 15.0.0 and Foottrace 3.3.1 from npm, saves
-the new lock and runs strict `npm ci` with lifecycle scripts disabled.
+size and SHA-256, then installs it in two more isolated consumers.
+One uses FootPrint 15.0.0 with Foottrace 3.3.1. The other uses FootPrint
+15.2.0 with Foottrace 4.0.0. Each resolves the exact versions from npm,
+saves its own lock and runs strict `npm ci` with lifecycle scripts disabled.
 The same installed-owner, archive, TypeScript, replay and execution checks
-run again. Their evidence lives under `engine-candidate/`. An unavailable
+run again. Their evidence lives under `engine-candidate/` and `reader-4/`. An unavailable
 package fails the PR check. The source lock and release install
 still use the original floor.
 

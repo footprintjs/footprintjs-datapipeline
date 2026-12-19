@@ -12,10 +12,10 @@ Node.js 22.13 or later is required.
 
 ## Current source runtime cohort
 
-Version 0.15.0 accepts `footprintjs ^14.0.0 || ^15.0.0` and
-`foottrace ^2.1.0 || ^3.3.1` as required peers. Choose a reader that both
-packages support. With FootPrint 15, use Foottrace 3.3.1 or later in the
-3.x line. FootPrint 14.0.0 pairs with Foottrace 2.1.0, and 14.11.0 also
+The current source accepts `footprintjs ^14.0.0 || ^15.0.0` and
+`foottrace ^2.1.0 || ^3.3.1 || ^4.0.0` as required peers. Choose a reader that both
+packages support. FootPrint 15.2.0 supports Foottrace 4.0.0. Earlier
+15.x releases require a compatible 3.x reader. FootPrint 14.0.0 pairs with Foottrace 2.1.0, and 14.11.0 also
 supports Foottrace 3.3.1.
 
 Update both requirements in every consuming workspace and regenerate the app
@@ -24,7 +24,8 @@ passes its native `FlowChart` to `runWindowFlow` and can replay the returned
 native snapshot with the shared Foottrace reader.
 
 Pull requests test the same packed pipeline with FootPrint 15.0.0 and
-Foottrace 3.3.1 in a separate installation.
+Foottrace 3.3.1 and with FootPrint 15.2.0 and Foottrace 4.0.0 in separate
+installations.
 
 The packed-consumer check uses the public FootPrint 14.0.0 and Foottrace 2.1.0
 releases from the source lock. It compiles the public declarations and exercises

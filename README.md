@@ -5,14 +5,14 @@ A small TypeScript library for collecting observations, deriving new observation
 For developers integrating finite source adapters, transforms and storage backends. [Published npm package and documentation](https://www.npmjs.com/package/footprintjs-datapipeline):
 
 ```sh
-npm install footprintjs-datapipeline@^0.16.0 footprintjs@^15.2.0 foottrace@^4.0.0
+npm install footprintjs-datapipeline@^0.17.0 footprintjs@^16.0.0 foottrace@^4.6.2
 ```
 
 Node.js 22.13 or later is required.
 
 ## Current source runtime cohort
 
-Version 0.16.0 accepts `footprintjs ^14.0.0 || ^15.0.0` and
+Version 0.17.0 accepts `footprintjs ^14.0.0 || ^15.0.0 || ^16.0.0` and
 `foottrace ^2.1.0 || ^3.3.1 || ^4.0.0` as required peers. Choose a reader that both
 packages support. FootPrint 15.2.0 and later 15.x releases support Foottrace 4. Earlier
 15.x releases require a compatible 3.x reader. FootPrint 14.0.0 pairs with Foottrace 2.1.0, and 14.11.0 also
@@ -23,9 +23,9 @@ lockfile so the host and pipeline share one physical install of each. The host
 passes its native `FlowChart` to `runWindowFlow` and can replay the returned
 native snapshot with the shared Foottrace reader.
 
-Pull requests test the same packed pipeline with FootPrint 15.0.0 and
-Foottrace 3.3.1 and with FootPrint 15.2.0 and Foottrace 4.0.0 in separate
-installations.
+Pull requests test the same packed pipeline in separate installations of
+FootPrint 15.0.0 with Foottrace 3.3.1, FootPrint 15.2.0 with Foottrace 4.0.0
+and FootPrint 16.0.0 with Foottrace 4.6.2.
 
 The packed-consumer check uses the public FootPrint 14.0.0 and Foottrace 2.1.0
 releases from the source lock. It compiles the public declarations and exercises

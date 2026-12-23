@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [0.17.0] - 2026-12-23
+
+- Hosts can share FootPrintJS 16 with the pipeline. The packed consumer
+  checks exercise execution and replay with 16.0.0 and Foottrace 4.6.2.
+  Existing FootPrintJS 14 and 15 installations remain supported.
+
 ## [0.16.0] - 2026-12-21
 
 - Use Foottrace 4 with FootPrintJS 15.2.0 to replay stored pipeline snapshots. Existing Foottrace 2 and 3 installations remain supported.

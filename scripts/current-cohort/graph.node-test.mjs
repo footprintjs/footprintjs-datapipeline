@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { assertCandidateLock, assertCohort, ENGINE_CANDIDATE, READER_4 } from './graph.mjs';
+import { assertCandidateLock, assertCohort, ENGINE_CANDIDATE, READER_4, ENGINE_16 } from './graph.mjs';
 
 // Inert path/version DATA only. No fake modules, package install, runtime import or native proof.
 function facts() {
@@ -15,6 +15,21 @@ function facts() {
 }
 test('admits only the explicit exact current cohort with one shared physical owner', () => {
   const f = facts(); assert.equal(assertCohort(f, 'candidate-source-version'), f);
+});
+
+test('the FootPrint 16 check requires the exact shared engine and reader', () => {
+  assert.deepEqual(ENGINE_16, { footprintjs: '16.0.0', foottrace: '4.6.2' });
+  const f = facts();
+  Object.assign(f.versions, ENGINE_16);
+  const check = () => assertCohort(f, 'candidate-source-version', ENGINE_16);
+  assert.equal(check(), f);
+  f.versions.foottrace = '4.0.0';
+  assert.throws(check, /foottrace: wrong current cohort/);
+  f.versions.foottrace = ENGINE_16.foottrace;
+  for (const version of ['15.3.0', '16.0.0-rc.0', '17.0.0']) {
+    f.versions.footprintjs = version;
+    assert.throws(check, /footprintjs: wrong current cohort/);
+  }
 });
 
 test('the Foottrace 4 host rejects earlier and prerelease readers', () => {
@@ -95,7 +110,7 @@ test('refuses each old engine line and an earlier trace even at the right owner 
 test('the host supplies the reader on every supported line and the floor stays covered', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.peerDependencies.foottrace, '^2.1.0 || ^3.3.1 || ^4.0.0');
-  assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0 || ^15.0.0');
+  assert.equal(pkg.peerDependencies.footprintjs, '^14.0.0 || ^15.0.0 || ^16.0.0');
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')).packages;
   assert.deepEqual(lock[''].peerDependencies, pkg.peerDependencies);
   assert.equal(lock['node_modules/footprintjs'].version, '14.0.0');

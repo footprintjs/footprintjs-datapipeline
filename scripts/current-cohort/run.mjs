@@ -5,7 +5,7 @@ import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirS
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertCandidateLock, COHORT, ENGINE_CANDIDATE, READER_4 } from './graph.mjs';
+import { assertCandidateLock, COHORT, ENGINE_CANDIDATE, READER_4, ENGINE_16 } from './graph.mjs';
 import { inspectInstalled } from './installed.mjs';
 
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -51,7 +51,8 @@ export async function runEngineCandidate(sourceInput, floor) {
   assert.equal(json(join(floor, 'RESULT.json')).status, 'PASSED');
   assert.deepEqual(json(join(floor, 'cohort.json')).dependencies, COHORT);
   await runProof(sourceInput, join(floor, 'engine-candidate'), ENGINE_CANDIDATE, floor);
-  return runProof(sourceInput, join(floor, 'reader-4'), READER_4, floor);
+  await runProof(sourceInput, join(floor, 'reader-4'), READER_4, floor);
+  return runProof(sourceInput, join(floor, 'engine-16'), ENGINE_16, floor);
 }
 
 async function runProof(sourceInput, evidenceInput, pair, floor) {
